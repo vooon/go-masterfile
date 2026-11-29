@@ -78,8 +78,9 @@ and where behaviour was pinned down.
   writers are methods. `Zone.Records()` is a range-over-func iterator
   yielding index and entry, so callers can find a record and then splice
   `Zone.Entries`.
-- **`Zone.Changed` is a flag**, not a diff against a baseline: operations
-  set it when `EntriesEqual` says the meaning changed, hand edits set it
+- **`Zone.Changed` is a flag**, not a diff against a baseline: `Apply`
+  sets it when `EntriesEqual` says the meaning changed across the call
+  (operations that cancel out do not count), hand edits set it
   explicitly, `Commit` reads it. Cheaper than keeping a copy, and honest
   about hand edits the library cannot see.
 - **`Parse` always resolves owners.** There is no half-parsed state: the

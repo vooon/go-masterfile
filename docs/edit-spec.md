@@ -68,7 +68,7 @@ type Result struct {
     Removed  int  // entries dropped
     Inserted int  // entries added
     Index    int  // position of the first inserted entry, -1 if none
-    Changed  bool // the zone's meaning changed
+    Changed  bool // this operation changed the zone's meaning
 }
 ```
 
@@ -94,9 +94,13 @@ func (z *Zone) Commit(bumpSerial bool) (data []byte, changed bool, err error)
 ```
 
 `Zone.Changed` is a flag: every operation compares the entries before and
-after with core `EntriesEqual` and sets it when they differ in meaning
-(`Result.Changed` reports the same per operation); code that edits
-`Entries` by hand sets it itself. `Commit` returns `changed == false` and
+after with core `EntriesEqual` and reports in `Result.Changed` whether they
+differ in meaning. `Apply` sets the flag from the net effect of the call:
+when any operation reported a change, and the entries after the last
+operation differ in meaning from those before the first. Operations that
+undo each other (a record deleted and put back where it was) therefore
+leave the flag alone, and no serial bump happens. `Apply` never clears the
+flag; code that edits `Entries` by hand sets it itself. `Commit` returns `changed == false` and
 `data == nil` while the flag is false. Otherwise it writes the entries with
 core `WritePlain` and `Format` (bumping the serial when asked), runs core
 `Verify` on the pair, and returns the formatted bytes. A `Verify` failure
@@ -686,6 +690,10 @@ Tracing and slog stay in the controller. The mapping:
 Behaviour that changes with the port, to be noted in the zoneomatic
 changelog:
 
+- DDNS PTR sync with `replace-all` makes the PTR set of an address exactly
+  one target. Two names updated to the same address therefore overwrite
+  each other's PTR on every update, each one a real change with a serial
+  bump; `append` keeps both.
 - PTR target and ACME token matching become content-based (2.4); for these
   single-field types this only affects values written with different
   internal whitespace or quoting, which cannot occur.

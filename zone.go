@@ -25,8 +25,8 @@ import (
 // freely.
 //
 // Changed records whether the zone differs in meaning from what was parsed
-// or created: the editing operations set it when they change something,
-// and code that edits Entries directly sets it itself. [Zone.Commit] reads
+// or created: [Zone.Apply] sets it when its operations together change
+// something, and code that edits Entries directly sets it itself. [Zone.Commit] reads
 // it and renders nothing while it is false. A Zone is not safe for
 // concurrent use.
 type Zone struct {
@@ -166,11 +166,10 @@ func (z *Zone) Commit(bumpSerial bool) (data []byte, changed bool, err error) {
 	return formatted.Bytes(), true, nil
 }
 
-// set installs out as the entries, flags the zone as changed when the
-// meaning differs (see [EntriesEqual]), and reports whether it did.
+// set installs out as the entries and reports whether the meaning differs
+// (see [EntriesEqual]). [Zone.Apply] turns the reports into Changed.
 func (z *Zone) set(out []Entry) bool {
 	changed := !EntriesEqual(z.Entries, out)
 	z.Entries = out
-	z.Changed = z.Changed || changed
 	return changed
 }

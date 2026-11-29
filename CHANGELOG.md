@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/vooon/go-masterfile/compare/v0.3.0...v0.3.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **edit:** set Zone.Changed from the net effect of Apply ([#19](https://github.com/vooon/go-masterfile/issues/19)) ([da4bef9](https://github.com/vooon/go-masterfile/commit/da4bef9395dd26e5f032045e5c30bb4158d7ea85))
+
 ## [0.3.0](https://github.com/vooon/go-masterfile/compare/v0.2.2...v0.3.0) (2026-11-13)
 
 

@@ -120,9 +120,12 @@ func editCases() []editCase {
 				{Matched: 2, Removed: 1, Inserted: 1, Index: 16, Changed: true}, {Matched: 2, Removed: 1, Index: -1, Changed: true},
 			},
 			apply: func(t *testing.T, z *Zone) []Result {
-				return apply(t, z, ph("fake/token1-helloworld"), ph("fake/token2-helloworld"),
+				// Present and clean up are separate calls, as in the spec: in one
+				// Apply they would cancel out (see TestApplyNetChanged).
+				rs := apply(t, z, ph("fake/token1-helloworld"), ph("fake/token2-helloworld"))
+				return append(rs, apply(t, z,
 					Collapse{Owner: "_acme-challenge", Type: dns.TypeTXT, Drop: []string{"fake/token2-helloworld"}, Keep: "placeholder", Placement: acmePlacement},
-					Collapse{Owner: "_acme-challenge", Type: dns.TypeTXT, Drop: []string{"fake/token1-helloworld"}, Keep: "placeholder", Placement: acmePlacement})
+					Collapse{Owner: "_acme-challenge", Type: dns.TypeTXT, Drop: []string{"fake/token1-helloworld"}, Keep: "placeholder", Placement: acmePlacement})...)
 			}},
 		{name: "acme-collapse-duplicates", fixture: "fwd-placeholder.zone", changed: true, multi: true,
 			want: []Result{{Matched: 1, Inserted: 1, Index: 16, Changed: true}, {Matched: 3, Removed: 1, Index: -1, Changed: true}},
@@ -659,4 +662,57 @@ func FuzzEdit(f *testing.F) {
 			require.NoError(t, err, "Commit")
 		}
 	})
+}
+
+// Changed follows the net effect of an Apply call: operations that undo each
+// other report their own changes but do not flag the zone.
+func TestApplyNetChanged(t *testing.T) {
+	const zone = `$ORIGIN 2.0.192.in-addr.arpa.
+$TTL 3600
+@  IN SOA ns.example.org. host.example.org. 1 3600 600 86400 300
+   IN NS  ns.example.org.
+10 IN PTR host.lab.example. ; kept
+11 IN PTR other.lab.example.
+`
+	ptr := sel("10", dns.TypePTR)
+	del := Delete{ptr}
+	put := Replace{Selector: ptr, Records: []RR{rr(dns.TypePTR, "host.lab.example.")}, Placement: Placement{{Type: dns.TypeNS}}}
+	moved := Replace{Selector: ptr, Records: put.Records} // appended after 11: a different order
+
+	for name, tc := range map[string]struct {
+		ops     []Op
+		results []bool
+		changed bool
+	}{
+		"delete and put back": {[]Op{del, put}, []bool{true, true}, false},
+		"delete and move":     {[]Op{del, moved}, []bool{true, true}, true},
+		"delete only":         {[]Op{del}, []bool{true}, true},
+		"delete twice":        {[]Op{del, del}, []bool{true, false}, true},
+		"no-op twice":         {[]Op{put, put}, []bool{false, false}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			z, err := Parse([]byte(zone), "")
+			require.NoError(t, err)
+			rs, err := z.Apply(tc.ops...)
+			require.NoError(t, err)
+			got := make([]bool, len(rs))
+			for i, r := range rs {
+				got[i] = r.Changed
+			}
+			assert.Equal(t, tc.results, got, "Result.Changed")
+			assert.Equal(t, tc.changed, z.Changed, "Zone.Changed")
+			data, changed, err := z.Commit(true)
+			require.NoError(t, err)
+			assert.Equal(t, tc.changed, changed, "Commit changed")
+			assert.Equal(t, tc.changed, data != nil, "Commit data")
+		})
+	}
+
+	// A net no-op never clears a flag that was already set.
+	z, err := Parse([]byte(zone), "")
+	require.NoError(t, err)
+	z.Changed = true
+	_, err = z.Apply(del, put)
+	require.NoError(t, err)
+	assert.True(t, z.Changed, "Apply cleared Changed")
 }

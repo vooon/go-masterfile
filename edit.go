@@ -73,7 +73,7 @@ type Result struct {
 	Removed  int  // entries dropped
 	Inserted int  // entries added
 	Index    int  // position of the first inserted entry, -1 if none
-	Changed  bool // the zone's meaning changed (also recorded in Zone.Changed)
+	Changed  bool // this operation changed the zone's meaning
 }
 
 // Selector picks Record entries. Owner is absolute or apex-relative (see
@@ -112,6 +112,10 @@ type Placement []Anchor
 // atomic: when one fails, the error names it and the zone is left exactly
 // as it was, with nothing applied. Errors are [ErrNotInZone],
 // [ErrNotFound] and, for records that cannot be built, [ErrInvalidRecord].
+//
+// [Zone.Changed] is set from the net effect of the call: operations that
+// undo each other (a record deleted and put back where it was) leave it
+// alone, even though each [Result] reports a change.
 func (z *Zone) Apply(ops ...Op) ([]Result, error) {
 	work := *z // shallow: every operation builds a new entry slice
 	results := make([]Result, 0, len(ops))
@@ -122,7 +126,11 @@ func (z *Zone) Apply(ops ...Op) ([]Result, error) {
 		}
 		results = append(results, r)
 	}
-	z.Entries, z.Changed = work.Entries, work.Changed
+	changed := slices.ContainsFunc(results, func(r Result) bool { return r.Changed })
+	if changed && len(results) > 1 {
+		changed = !EntriesEqual(z.Entries, work.Entries) // they may cancel out
+	}
+	z.Entries, z.Changed = work.Entries, z.Changed || changed
 	return results, nil
 }
 

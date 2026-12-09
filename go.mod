@@ -3,7 +3,7 @@ module github.com/vooon/go-masterfile
 go 1.27
 
 require (
-	github.com/miekg/dns v1.1.73
+	github.com/miekg/dns v1.1.74
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.63.0
 )
